@@ -10,6 +10,7 @@ FastAPI gateway for a Llama Stack-compatible OpenAI endpoint. It provides model 
 - Supports `get`, `describe`, pod `logs`, pod restarts, and workload rollouts.
 - Limits pod logs to the latest 100 lines and truncates large command output.
 - Includes an OpenShift CLI binary in the container image.
+- Protects the OpenShift Route, browser UI, and API with the OpenShift OAuth proxy.
 
 ## Available resources and operations
 
@@ -157,7 +158,7 @@ curl http://localhost:8001/models
 The repository includes Kubernetes/OpenShift manifests under [`k8s/`](k8s/):
 
 - `ogx-app.yaml` deploys the OGX/Llama Stack distribution and persistent storage.
-- `llama-proxy-app.yaml` deploys this API, an in-cluster kubeconfig, a service account, RBAC, and a Route.
+- `llama-proxy-app.yaml` deploys this API, an OAuth proxy, an in-cluster kubeconfig, RBAC, and an authenticated Route.
 - `vllm-*.yaml` provide example vLLM runtime and InferenceService resources.
 - `llmd-router.yaml` provides an optional LiteLLM router with request and response masking.
 - `kserve.yaml` contains the KServe installation manifest.
@@ -174,6 +175,10 @@ docker tag llama-rag-mcp:latest \
   default-route-openshift-image-registry.apps-crc.testing/my-project/llama-rag-mcp:latest
 docker push default-route-openshift-image-registry.apps-crc.testing/my-project/llama-rag-mcp:latest
 
+# Create the OAuth cookie secret once; keep it stable across redeployments
+oc -n my-project create secret generic llama-proxy-oauth-cookie \
+  --from-literal=cookie-secret="$(openssl rand -base64 32)"
+
 # Deploy the gateway
 oc -n my-project apply -f k8s/llama-proxy-app.yaml
 
@@ -182,6 +187,11 @@ oc -n my-project apply -f k8s/ogx-app.yaml
 ```
 
 The deployed pod uses its service account kubeconfig and the cluster role in `llama-proxy-app.yaml`.
+The route redirects unauthenticated users through OpenShift OAuth and only admits users who
+have permission to create cluster role bindings (cluster-admin-equivalent access). The OAuth
+proxy protects the browser UI and all API paths. A NetworkPolicy allows ingress only from the
+`openshift-ingress` namespace to the proxy port, preventing direct access to the app container.
+If your cluster uses a different ingress-controller namespace, update the NetworkPolicy selector.
 
 ## Security and logging
 
@@ -193,5 +203,10 @@ The DevOps agent allows only:
 - Output truncated to 6,000 characters
 
 The `ClusterRole` in `k8s/llama-proxy-app.yaml` grants pod deletion and workload patch permissions cluster-wide, in addition to its existing read permissions. Review this scope before applying the manifest. Restart actions should only be issued when explicitly requested.
+
+The OAuth proxy uses a service-account OAuth client and requires cluster-admin-equivalent access
+to enter the app because the backend can perform cluster-wide restarts. Store the generated cookie
+secret securely and do not replace it during routine redeployments. The Route uses re-encrypt TLS
+with an OpenShift service-serving certificate.
 
 The `/devops` endpoint logs full request and response payloads at `INFO` level. Because prompts and cluster output can contain sensitive information, restrict access to application logs and use appropriate OpenShift log retention and access controls.

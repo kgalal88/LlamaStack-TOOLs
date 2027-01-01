@@ -26,6 +26,9 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: llama-proxy-app
+  annotations:
+    serviceaccounts.openshift.io/oauth-redirectreference.primary: >-
+      {"kind":"OAuthRedirectReference","apiVersion":"v1","reference":{"kind":"Route","name":"llama-proxy-route"}}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -119,6 +122,31 @@ spec:
           limits:
             memory: "1Gi"
             cpu: "1"
+      - name: oauth-proxy
+        image: quay.io/openshift/origin-oauth-proxy:4.18
+        imagePullPolicy: IfNotPresent
+        args:
+        - --https-address=:8443
+        - --http-address=
+        - --provider=openshift
+        - --openshift-service-account=llama-proxy-app
+        - --openshift-sar={"resource":"clusterrolebindings","group":"rbac.authorization.k8s.io","verb":"create"}
+        - --upstream=http://127.0.0.1:8001
+        - --upstream-timeout=10m
+        - --tls-cert=/etc/tls/private/tls.crt
+        - --tls-key=/etc/tls/private/tls.key
+        - --cookie-secret-file=/etc/proxy/secrets/cookie-secret
+        - --cookie-secure=true
+        ports:
+        - containerPort: 8443
+          name: https
+        volumeMounts:
+        - name: oauth-proxy-tls
+          mountPath: /etc/tls/private
+          readOnly: true
+        - name: oauth-cookie
+          mountPath: /etc/proxy/secrets
+          readOnly: true
       volumes:
       - name: kubeconfig
         configMap:
@@ -126,6 +154,15 @@ spec:
           items:
           - key: config
             path: config
+      - name: oauth-proxy-tls
+        secret:
+          secretName: llama-proxy-tls
+      - name: oauth-cookie
+        secret:
+          secretName: llama-proxy-oauth-cookie
+          items:
+          - key: cookie-secret
+            path: cookie-secret
 ---
 apiVersion: v1
 kind: Service
@@ -133,13 +170,16 @@ metadata:
   name: llama-proxy-service
   labels:
     app: llama-proxy-app
+  annotations:
+    service.beta.openshift.io/serving-cert-secret-name: llama-proxy-tls
 spec:
   selector:
     app: llama-proxy-app
   ports:
     - protocol: TCP
-      port: 8001
-      targetPort: 8001
+      name: https
+      port: 8443
+      targetPort: 8443
   type: ClusterIP
 ---
 apiVersion: route.openshift.io/v1
@@ -156,4 +196,26 @@ spec:
     kind: Service
     name: llama-proxy-service
   port:
-    targetPort: 8001
+    targetPort: https
+  tls:
+    termination: reencrypt
+    insecureEdgeTerminationPolicy: Redirect
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: llama-proxy-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: llama-proxy-app
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: openshift-ingress
+    ports:
+    - protocol: TCP
+      port: 8443
