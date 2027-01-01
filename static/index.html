@@ -18,7 +18,7 @@
           </div>
           <div>
             <h1>DevOps Agent</h1>
-            <p>OpenShift read-only assistant</p>
+            <p>OpenShift operations assistant</p>
           </div>
         </div>
 
@@ -58,17 +58,41 @@
               <span class="chip-icon">R</span>
               List routes
             </button>
+            <button class="prompt-chip" type="button" data-prompt="Describe pod <pod-name> in the my-project namespace">
+              <span class="chip-icon">P</span>
+              Describe pod
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="Describe service <service-name> in the my-project namespace">
+              <span class="chip-icon">S</span>
+              Describe service
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="Describe route <route-name> in the my-project namespace">
+              <span class="chip-icon">R</span>
+              Describe route
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="Describe deployment <deployment-name> in the my-project namespace">
+              <span class="chip-icon">D</span>
+              Describe deployment
+            </button>
             <button class="prompt-chip" type="button" data-prompt="Show the last 100 lines of logs for pod <pod-name> in the my-project namespace">
               <span class="chip-icon">L</span>
               Show pod logs
             </button>
+            <button class="prompt-chip" type="button" data-prompt="Restart pod <pod-name> in the my-project namespace">
+              <span class="chip-icon">P</span>
+              Restart pod
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="Restart deployment <workload-name> in the my-project namespace">
+              <span class="chip-icon">W</span>
+              Restart workload
+            </button>
           </div>
 
-          <div class="read-only-note">
+          <div class="capability-note">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 22a10 10 0 1 1 10-10 10.011 10.011 0 0 1-10 10Zm0-18a8 8 0 1 0 8 8 8.009 8.009 0 0 0-8-8Zm1 12h-2v-2h2v2Zm0-4h-2V7h2v5Z" />
             </svg>
-            <p><strong>Read-only mode</strong><span>Mutations and arbitrary commands are disabled.</span></p>
+            <p><strong>Controlled restarts</strong><span>Named pod and workload restarts are allowed. Other mutations and arbitrary commands are disabled.</span></p>
           </div>
         </aside>
 
@@ -101,7 +125,7 @@
               </svg>
             </button>
           </form>
-          <p class="composer-hint">OpenShift queries only. The agent cannot modify cluster resources.</p>
+          <p class="composer-hint">Only requested pod or workload restarts can modify cluster resources.</p>
         </section>
       </section>
     </main>

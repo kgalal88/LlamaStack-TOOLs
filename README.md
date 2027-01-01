@@ -1,13 +1,13 @@
 # LlamaStack-TOOLS
 
-FastAPI gateway for a Llama Stack-compatible OpenAI endpoint. It provides model discovery and a read-only OpenShift/Red Hat OpenShift DevOps agent that exposes a constrained set of `oc` operations.
+FastAPI gateway for a Llama Stack-compatible OpenAI endpoint. It provides model discovery and an OpenShift/Red Hat OpenShift DevOps agent with constrained inspection and restart operations.
 
 ## Features
 
 - Connects to Llama Stack through the OpenAI Python SDK.
 - Lists models available through the configured Llama Stack endpoint.
-- Uses function calling to run read-only OpenShift inspections.
-- Supports `get`, `describe`, and pod `logs` operations.
+- Uses function calling for constrained OpenShift operations.
+- Supports `get`, `describe`, pod `logs`, pod restarts, and workload rollouts.
 - Limits pod logs to the latest 100 lines and truncates large command output.
 - Includes an OpenShift CLI binary in the container image.
 
@@ -17,11 +17,13 @@ The `/devops` tool supports:
 
 | Operation | Resources | Notes |
 |---|---|---|
-| `get` | `pods`, `deployments`, `services`, `routes`, `events`, `namespaces` | Supports a namespace or `all_namespaces=true` for namespaced resources |
-| `describe` | `pods`, `deployments`, `services`, `routes`, `events`, `namespaces` | Requires a resource name |
+| `get` | `pods`, `deployments`, `statefulsets`, `daemonsets`, `services`, `routes`, `events`, `namespaces` | Supports a namespace or `all_namespaces=true` for namespaced resources |
+| `describe` | `pods`, `deployments`, `statefulsets`, `daemonsets`, `services`, `routes`, `events`, `namespaces` | Requires a resource name |
 | `logs` | `pods` | Requires a pod name; supports an optional container name |
+| `restart` | `pods` | Requires a pod name and namespace; deletes the pod so its controller can recreate it |
+| `restart` | `deployments`, `statefulsets`, `daemonsets` | Requires a workload name and namespace; runs `oc rollout restart` |
 
-The API does not expose resource mutations or arbitrary shell commands.
+Unmanaged pods are not recreated after deletion. The API does not expose arbitrary shell commands or other resource mutations.
 
 ## API
 
@@ -33,7 +35,7 @@ The browser front end is available at `http://localhost:8001/`.
 |---|---|---|
 | `GET` | `/health` | Reports service status and configured Llama Stack base URL |
 | `GET` | `/models` | Lists model IDs available from Llama Stack |
-| `POST` | `/devops` | Sends a prompt to the model and executes approved read-only OpenShift operations; returns the agent response and each executed `oc` command with its output |
+| `POST` | `/devops` | Sends a prompt to the model and executes supported OpenShift operations; returns the agent response and each executed `oc` command with its output |
 
 ### Request example
 
@@ -183,11 +185,13 @@ The deployed pod uses its service account kubeconfig and the cluster role in `ll
 
 ## Security and logging
 
-The DevOps agent is intended for read-only cluster inspection. It allows only:
+The DevOps agent allows only:
 
-- `get`, `describe`, and pod `logs`
-- Pods, deployments, services, routes, events, and namespaces
+- `get`, `describe`, pod `logs`, named pod deletion for controller recreation, and named workload rollout restarts
+- Pods, deployments, StatefulSets, DaemonSets, services, routes, events, and namespaces
 - Pod log output limited to the latest 100 lines
 - Output truncated to 6,000 characters
+
+The `ClusterRole` in `k8s/llama-proxy-app.yaml` grants pod deletion and workload patch permissions cluster-wide, in addition to its existing read permissions. Review this scope before applying the manifest. Restart actions should only be issued when explicitly requested.
 
 The `/devops` endpoint logs full request and response payloads at `INFO` level. Because prompts and cluster output can contain sensitive information, restrict access to application logs and use appropriate OpenShift log retention and access controls.

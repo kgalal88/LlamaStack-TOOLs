@@ -36,7 +36,11 @@ http_client = httpx.Client(
 client = OpenAI(base_url=BASE_URL, api_key=API_KEY, http_client=http_client)
 
 
-DEVOPS_RESOURCES = {"pods", "deployments", "services", "routes", "events", "namespaces"}
+DEVOPS_RESOURCES = {
+    "pods", "deployments", "statefulsets", "daemonsets",
+    "services", "routes", "events", "namespaces",
+}
+DEVOPS_RESTART_RESOURCES = {"pods", "deployments", "statefulsets", "daemonsets"}
 DEVOPS_CLUSTER_SCOPED_RESOURCES = {"namespaces"}
 MAX_DEVOPS_OUTPUT_CHARS = 6000
 DEVOPS_MAX_OUTPUT_TOKENS = 1536
@@ -47,7 +51,7 @@ class TOOLCommandResult(BaseModel):
     response: str
 
 
-def execute_devops_read(
+def execute_devops_operation(
     operation: str,
     resource: str,
     namespace: Optional[str] = None,
@@ -57,8 +61,10 @@ def execute_devops_read(
 ) -> TOOLCommandResult:
     if not isinstance(resource, str) or resource not in DEVOPS_RESOURCES:
         raise ValueError("resource is not supported")
-    if not isinstance(operation, str) or operation not in {"get", "describe", "logs"}:
+    if not isinstance(operation, str) or operation not in {"get", "describe", "logs", "restart"}:
         raise ValueError("operation is not supported")
+    if operation == "restart" and resource not in DEVOPS_RESTART_RESOURCES:
+        raise ValueError("restart is supported only for pods, deployments, statefulsets, and daemonsets")
     if not isinstance(all_namespaces, bool):
         raise ValueError("all_namespaces must be a boolean")
     if all_namespaces and operation != "get":
@@ -76,7 +82,7 @@ def execute_devops_read(
         raise ValueError("a valid namespace is required unless all_namespaces is true")
     if operation == "logs" and resource != "pods":
         raise ValueError("logs are supported only for pods")
-    if operation in {"describe", "logs"} and not name:
+    if operation in {"describe", "logs", "restart"} and not name:
         raise ValueError(f"{operation} requires a resource name")
     if all_namespaces and name is not None and not is_cluster_scoped:
         raise ValueError("name cannot be used with all_namespaces")
@@ -112,10 +118,14 @@ def execute_devops_read(
         command = ["oc", "describe", resource, name]
         if not is_cluster_scoped:
             command.extend(["--namespace", namespace])
-    else:
+    elif operation == "logs":
         command = ["oc", "logs", name, "--namespace", namespace, "--tail=100"]
         if container:
             command.extend(["--container", container])
+    elif resource == "pods":
+        command = ["oc", "delete", "pod", name, "--namespace", namespace]
+    else:
+        command = ["oc", "rollout", "restart", f"{resource}/{name}", "--namespace", namespace]
 
     result = subprocess.run(
         command,
@@ -175,27 +185,33 @@ async def devops_agent(payload: TOOLRequest) -> TOOLResponse:
 
     tools = [{
         "type": "function",
-        "name": "devops_read",
+        "name": "devops_operation",
         "description": (
-            "Perform read-only OpenShift inspection. Use get to list or fetch a resource; "
+            "Perform an allowed OpenShift operation. Use get to list or fetch a resource; "
             "to list namespaces, use resource=namespaces and omit namespace and all_namespaces. "
             "For all namespaces "
             "of a namespaced resource, set all_namespaces=true and omit namespace. "
             "describe to inspect one named resource, or logs to read the last 100 lines "
-            "from a pod. Only supported resources are pods, deployments, services, routes, "
-            "events, and namespaces. Never attempt mutations or arbitrary commands."
+            "from a pod. When explicitly asked to restart, use resource=pods to delete a named "
+            "pod so its controller can recreate it, or use deployments, statefulsets, or "
+            "daemonsets to restart the named workload with oc rollout restart. A pod without "
+            "a controller will not be recreated after deletion. Only these operations and "
+            "resources are allowed; never run arbitrary commands or other mutations."
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "operation": {
                     "type": "string",
-                    "enum": ["get", "describe", "logs"],
-                    "description": "Read-only operation to perform",
+                    "enum": ["get", "describe", "logs", "restart"],
+                    "description": "Allowed inspection operation or explicitly requested restart",
                 },
                 "resource": {
                     "type": "string",
-                    "enum": ["pods", "deployments", "services", "routes", "events", "namespaces"],
+                    "enum": [
+                        "pods", "deployments", "statefulsets", "daemonsets",
+                        "services", "routes", "events", "namespaces",
+                    ],
                 },
                 "namespace": {
                     "type": "string",
@@ -207,7 +223,7 @@ async def devops_agent(payload: TOOLRequest) -> TOOLResponse:
                 },
                 "name": {
                     "type": "string",
-                    "description": "Optional resource name for get; required for describe and logs",
+                    "description": "Optional name for get; required for describe, logs, and restart",
                 },
                 "container": {
                     "type": "string",
@@ -234,11 +250,11 @@ async def devops_agent(payload: TOOLRequest) -> TOOLResponse:
         function_call_items = [
             item
             for item in getattr(initial_response, "output", [])
-            if item.type == "function_call" and item.name == "devops_read"
+            if item.type == "function_call" and item.name == "devops_operation"
         ]
         for item in function_call_items:
             args = json.loads(item.arguments)
-            command_result = execute_devops_read(
+            command_result = execute_devops_operation(
                 operation=args["operation"],
                 resource=args["resource"],
                 namespace=args.get("namespace"),

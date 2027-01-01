@@ -225,7 +225,7 @@ select {
   background: #fff;
 }
 
-.read-only-note {
+.capability-note {
   display: flex;
   gap: 9px;
   margin-top: auto;
@@ -234,7 +234,7 @@ select {
   border-top: 1px solid var(--line);
 }
 
-.read-only-note svg {
+.capability-note svg {
   width: 17px;
   height: 17px;
   flex: 0 0 17px;
@@ -242,18 +242,18 @@ select {
   margin-top: 1px;
 }
 
-.read-only-note p {
+.capability-note p {
   margin: 0;
   font-size: 11px;
   line-height: 1.45;
 }
 
-.read-only-note strong,
-.read-only-note span {
+.capability-note strong,
+.capability-note span {
   display: block;
 }
 
-.read-only-note strong {
+.capability-note strong {
   color: #475569;
 }
 
