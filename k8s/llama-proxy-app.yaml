@@ -1,0 +1,153 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llama-proxy-kubeconfig
+data:
+  config: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+    - name: in-cluster
+      cluster:
+        certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        server: https://kubernetes.default.svc
+    users:
+    - name: service-account
+      user:
+        tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+    contexts:
+    - name: in-cluster
+      context:
+        cluster: in-cluster
+        user: service-account
+    current-context: in-cluster
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: llama-proxy-app
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: llama-proxy-list-pods
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "events", "endpoints", "namespaces"]
+  verbs: ["get", "list"]
+- apiGroups: [""]
+  resources: ["pods/log"]
+  verbs: ["get"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets"]
+  verbs: ["get", "list"]
+- apiGroups: ["discovery.k8s.io"]
+  resources: ["endpointslices"]
+  verbs: ["get", "list"]
+- apiGroups: ["route.openshift.io"]
+  resources: ["routes"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: llama-proxy-list-pods
+subjects:
+- kind: ServiceAccount
+  name: llama-proxy-app
+  namespace: my-project
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: llama-proxy-list-pods
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-proxy-app
+  labels:
+    app: llama-proxy-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llama-proxy-app
+  template:
+    metadata:
+      labels:
+        app: llama-proxy-app
+    spec:
+      serviceAccountName: llama-proxy-app
+      containers:
+      - name: llama-proxy-app
+        # Update this image path if pushing to internal registry or Docker Hub
+        image: image-registry.openshift-image-registry.svc:5000/my-project/llama-rag-mcp:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8001
+          name: http
+        env:
+        # Route internal cluster requests to the ogx-starter service on port 8321
+        - name: MCP_SERVER_URL
+          value: "http://mcp-server-service:8081/sse"
+        - name: LLAMA_STACK_BASE_URL
+          value: "http://ogx-service:8321/v1"
+        - name: LLAMA_STACK_API_KEY
+          value: "fake"
+        - name: LLAMA_STACK_TIMEOUT_SECONDS
+          value: "60"
+        - name: PORT
+          value: "8001"
+        - name: UVICORN_RELOAD
+          value: "false"
+        - name: KUBECONFIG
+          value: "/etc/oc/config"
+        volumeMounts:
+        - name: kubeconfig
+          mountPath: /etc/oc
+          readOnly: true
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "1Gi"
+            cpu: "1"
+      volumes:
+      - name: kubeconfig
+        configMap:
+          name: llama-proxy-kubeconfig
+          items:
+          - key: config
+            path: config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-proxy-service
+  labels:
+    app: llama-proxy-app
+spec:
+  selector:
+    app: llama-proxy-app
+  ports:
+    - protocol: TCP
+      port: 8001
+      targetPort: 8001
+  type: ClusterIP
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: llama-proxy-route
+  labels:
+    app: llama-proxy-app
+  annotations:
+    # Sets HAProxy gateway timeout to 10 minutes (600s / 10m / 1h)
+    haproxy.router.openshift.io/timeout: 10m
+spec:
+  to:
+    kind: Service
+    name: llama-proxy-service
+  port:
+    targetPort: 8001
