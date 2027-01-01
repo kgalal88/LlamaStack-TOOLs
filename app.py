@@ -7,6 +7,8 @@ from typing import List, Optional
 
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from openai import OpenAI
 from pydantic import BaseModel, Field
 import uvicorn
@@ -21,6 +23,9 @@ RELOAD = os.getenv("UVICORN_RELOAD", "false").lower() in {"1", "true", "yes", "o
 
 app = FastAPI(title="Llama Stack API", version="1.0.0")
 logger = logging.getLogger("uvicorn.error")
+
+STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 http_client = httpx.Client(
     timeout=httpx.Timeout(TIMEOUT_SECONDS, connect=10.0),
@@ -37,6 +42,11 @@ MAX_DEVOPS_OUTPUT_CHARS = 6000
 DEVOPS_MAX_OUTPUT_TOKENS = 1536
 
 
+class TOOLCommandResult(BaseModel):
+    command: str
+    response: str
+
+
 def execute_devops_read(
     operation: str,
     resource: str,
@@ -44,7 +54,7 @@ def execute_devops_read(
     name: Optional[str] = None,
     container: Optional[str] = None,
     all_namespaces: bool = False,
-) -> str:
+) -> TOOLCommandResult:
     if not isinstance(resource, str) or resource not in DEVOPS_RESOURCES:
         raise ValueError("resource is not supported")
     if not isinstance(operation, str) or operation not in {"get", "describe", "logs"}:
@@ -121,7 +131,7 @@ def execute_devops_read(
     output = result.stdout
     if len(output) > MAX_DEVOPS_OUTPUT_CHARS:
         output = output[:MAX_DEVOPS_OUTPUT_CHARS] + "\n[Output truncated]"
-    return output
+    return TOOLCommandResult(command=" ".join(command), response=output)
 
 
 def remove_think_blocks(text: str) -> str:
@@ -130,15 +140,21 @@ def remove_think_blocks(text: str) -> str:
 
 class TOOLRequest(BaseModel):
     prompt: str = Field(..., min_length=1, description="Text prompt to send to the model")
-    model: str = Field(default="vllm/Qwen/Qwen3-4B", description="Model ID to invoke")
+    model: str = Field(default="qwen3-4b", description="Model ID to invoke")
 
 
 class TOOLResponse(BaseModel):
     model: str
     response: str
+    commands: List[TOOLCommandResult] = Field(default_factory=list)
 
 
 # --- Endpoints ---
+@app.get("/", include_in_schema=False)
+async def frontend() -> FileResponse:
+    return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+
+
 @app.get("/health")
 async def health() -> dict:
     return {"status": "ok", "base_url": BASE_URL}
@@ -214,6 +230,7 @@ async def devops_agent(payload: TOOLRequest) -> TOOLResponse:
         logger.info("DevOps initial_response payload: %s", json.dumps(initial_response.dict()))
         
         function_outputs = []
+        command_results = []
         function_call_items = [
             item
             for item in getattr(initial_response, "output", [])
@@ -221,17 +238,19 @@ async def devops_agent(payload: TOOLRequest) -> TOOLResponse:
         ]
         for item in function_call_items:
             args = json.loads(item.arguments)
+            command_result = execute_devops_read(
+                operation=args["operation"],
+                resource=args["resource"],
+                namespace=args.get("namespace"),
+                name=args.get("name"),
+                container=args.get("container"),
+                all_namespaces=args.get("all_namespaces", False),
+            )
+            command_results.append(command_result)
             function_outputs.append({
                 "type": "function_call_output",
                 "call_id": item.call_id,
-                "output": execute_devops_read(
-                    operation=args["operation"],
-                    resource=args["resource"],
-                    namespace=args.get("namespace"),
-                    name=args.get("name"),
-                    container=args.get("container"),
-                    all_namespaces=args.get("all_namespaces", False),
-                ),
+                "output": command_result.response,
             })
 
         if function_outputs:
@@ -249,7 +268,11 @@ async def devops_agent(payload: TOOLRequest) -> TOOLResponse:
         else:
             response_text = remove_think_blocks(initial_response.output_text)
 
-        api_response = TOOLResponse(model=payload.model, response=response_text)
+        api_response = TOOLResponse(
+            model=payload.model,
+            response=response_text,
+            commands=command_results,
+        )
         logger.info("DevOps response payload: %s", json.dumps(api_response.dict()))
         return api_response
 

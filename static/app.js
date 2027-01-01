@@ -1,0 +1,220 @@
+const chatHistory = document.getElementById("chatHistory");
+const promptForm = document.getElementById("promptForm");
+const promptInput = document.getElementById("promptInput");
+const sendButton = document.getElementById("sendButton");
+const modelSelect = document.getElementById("modelSelect");
+const clusterStatus = document.getElementById("clusterStatus");
+const clearChat = document.getElementById("clearChat");
+
+const welcomeHtml = `
+  <article class="message assistant-message">
+    <div class="avatar assistant-avatar" aria-hidden="true">AI</div>
+    <div class="message-body">
+      <div class="message-meta">DevOps Agent</div>
+      <div class="message-content">
+        <p>Hello. I can inspect pods, deployments, services, routes, events, and namespaces.</p>
+        <p>Tell me what you want to check and include a namespace when needed.</p>
+      </div>
+    </div>
+  </article>
+`;
+
+function setStatus(state, text) {
+  clusterStatus.className = `status-pill ${state}`;
+  clusterStatus.innerHTML = `<span class="status-dot"></span>${text}`;
+}
+
+async function checkHealth() {
+  try {
+    const response = await fetch("/health");
+    if (!response.ok) throw new Error("Health check failed");
+    setStatus("online", "Connected");
+  } catch {
+    setStatus("offline", "Disconnected");
+  }
+}
+
+async function loadModels() {
+  try {
+    const response = await fetch("/models");
+    if (!response.ok) throw new Error("Model list unavailable");
+    const data = await response.json();
+    if (!Array.isArray(data.models) || data.models.length === 0) return;
+
+    modelSelect.replaceChildren();
+    data.models.forEach((model) => {
+      const option = document.createElement("option");
+      option.value = model;
+      option.textContent = model.replace(/^.*\//, "");
+      modelSelect.appendChild(option);
+    });
+    const preferredModel = data.models.find(
+      (model) => model.toLowerCase() === "qwen3-4b" || model.toLowerCase().endsWith("/qwen3-4b"),
+    );
+    modelSelect.value = preferredModel || data.models[0];
+  } catch {
+    // Keep the default model when model discovery is unavailable.
+  }
+}
+
+function appendUserMessage(text) {
+  const article = document.createElement("article");
+  article.className = "message user-message";
+
+  const avatar = document.createElement("div");
+  avatar.className = "avatar user-avatar";
+  avatar.setAttribute("aria-hidden", "true");
+  avatar.textContent = "YOU";
+
+  const body = document.createElement("div");
+  body.className = "message-body";
+
+  const meta = document.createElement("div");
+  meta.className = "message-meta";
+  meta.textContent = "You";
+
+  const content = document.createElement("div");
+  content.className = "message-content";
+  content.textContent = text;
+
+  body.append(meta, content);
+  article.append(avatar, body);
+  chatHistory.appendChild(article);
+  chatHistory.scrollTop = chatHistory.scrollHeight;
+}
+
+function appendAssistantLoading() {
+  const article = document.createElement("article");
+  article.className = "message assistant-message";
+  article.id = "loadingMessage";
+
+  const avatar = document.createElement("div");
+  avatar.className = "avatar assistant-avatar";
+  avatar.setAttribute("aria-hidden", "true");
+  avatar.textContent = "AI";
+
+  const body = document.createElement("div");
+  body.className = "message-body";
+
+  const meta = document.createElement("div");
+  meta.className = "message-meta";
+  meta.textContent = "DevOps Agent";
+
+  const content = document.createElement("div");
+  content.className = "message-content";
+  content.innerHTML = '<span class="loading-dots" aria-label="Thinking"><span></span><span></span><span></span></span>';
+
+  body.append(meta, content);
+  article.append(avatar, body);
+  chatHistory.appendChild(article);
+  chatHistory.scrollTop = chatHistory.scrollHeight;
+
+  return article;
+}
+
+function replaceLoadingMessage(text, commands = []) {
+  const article = document.getElementById("loadingMessage");
+  if (!article) return;
+  article.removeAttribute("id");
+
+  const content = article.querySelector(".message-content");
+  content.textContent = text;
+
+  const copyButton = document.createElement("button");
+  copyButton.type = "button";
+  copyButton.className = "copy-button";
+  copyButton.textContent = "Copy";
+  copyButton.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(text);
+    copyButton.textContent = "Copied";
+    window.setTimeout(() => {
+      copyButton.textContent = "Copy";
+    }, 1200);
+  });
+  content.prepend(copyButton);
+
+  commands.forEach(({ command, response }) => {
+    const details = document.createElement("details");
+    details.className = "command-details";
+
+    const summary = document.createElement("summary");
+    summary.textContent = `Executed: ${command}`;
+
+    const output = document.createElement("pre");
+    output.className = "command-output";
+    output.textContent = response || "(No output)";
+
+    details.append(summary, output);
+    article.querySelector(".message-body").appendChild(details);
+  });
+
+  chatHistory.scrollTop = chatHistory.scrollHeight;
+}
+
+async function sendPrompt(prompt) {
+  appendUserMessage(prompt);
+  sendButton.disabled = true;
+  promptInput.disabled = true;
+  appendAssistantLoading();
+
+  try {
+    const response = await fetch("/devops", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt,
+        model: modelSelect.value,
+      }),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.detail || "The DevOps request failed");
+    }
+    replaceLoadingMessage(data.response || "No response returned.", data.commands || []);
+  } catch (error) {
+    replaceLoadingMessage(`Error: ${error.message}`);
+  } finally {
+    sendButton.disabled = false;
+    promptInput.disabled = false;
+    promptInput.focus();
+  }
+}
+
+promptForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const prompt = promptInput.value.trim();
+  if (!prompt || sendButton.disabled) return;
+  promptInput.value = "";
+  promptInput.style.height = "auto";
+  sendPrompt(prompt);
+});
+
+promptInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    promptForm.requestSubmit();
+  }
+});
+
+promptInput.addEventListener("input", () => {
+  promptInput.style.height = "auto";
+  promptInput.style.height = `${Math.min(promptInput.scrollHeight, 160)}px`;
+});
+
+clearChat.addEventListener("click", () => {
+  chatHistory.innerHTML = welcomeHtml;
+  promptInput.value = "";
+  promptInput.focus();
+});
+
+document.querySelectorAll(".prompt-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    promptInput.value = chip.dataset.prompt || "";
+    promptInput.dispatchEvent(new Event("input"));
+    promptInput.focus();
+  });
+});
+
+checkHealth();
+loadModels();

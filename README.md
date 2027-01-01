@@ -27,18 +27,20 @@ The API does not expose resource mutations or arbitrary shell commands.
 
 Interactive API documentation is available at `http://localhost:8001/docs`.
 
+The browser front end is available at `http://localhost:8001/`.
+
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/health` | Reports service status and configured Llama Stack base URL |
 | `GET` | `/models` | Lists model IDs available from Llama Stack |
-| `POST` | `/devops` | Sends a prompt to the model and executes approved read-only OpenShift operations |
+| `POST` | `/devops` | Sends a prompt to the model and executes approved read-only OpenShift operations; returns the agent response and each executed `oc` command with its output |
 
 ### Request example
 
 ```json
 {
   "prompt": "List all pods in the my-project namespace",
-  "model": "vllm/Qwen/Qwen3-4B"
+  "model": "qwen3-4b"
 }
 ```
 
@@ -47,7 +49,7 @@ curl -X POST "http://localhost:8001/devops" \
   -H "Content-Type: application/json" \
   -d '{
     "prompt": "List all pods in the my-project namespace",
-    "model": "vllm/Qwen/Qwen3-4B"
+    "model": "qwen3-4b"
   }'
 ```
 
@@ -119,6 +121,9 @@ Build the image:
 ```bash
 docker build -t llama-rag-mcp:latest .
 ```
+
+Rebuild and redeploy the image after changing dependencies so the running
+container uses the updated OpenAI SDK.
 
 Run it with a local Llama Stack service:
 

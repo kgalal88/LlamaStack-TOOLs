@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#111827" />
+    <title>OpenShift DevOps Agent</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" role="img">
+              <path d="M12 2 3.5 6.8v10.4L12 22l8.5-4.8V6.8L12 2Zm0 2.3 6.2 3.5-6.2 3.5-6.2-3.5L12 4.3Zm-6.5 5.8 5.5 3v6.2l-5.5-3.1v-6.1Zm8.5 9.2v-6.2l5.5-3v6.1l-5.5 3.1Z" />
+            </svg>
+          </div>
+          <div>
+            <h1>DevOps Agent</h1>
+            <p>OpenShift read-only assistant</p>
+          </div>
+        </div>
+
+        <div class="status-group">
+          <span id="clusterStatus" class="status-pill" aria-live="polite">
+            <span class="status-dot"></span>
+            Checking
+          </span>
+          <select id="modelSelect" class="model-select" aria-label="Model">
+            <option value="qwen3-4b">Qwen3-4B</option>
+          </select>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <aside class="sidebar">
+          <button id="clearChat" class="new-chat" type="button">
+            <span aria-hidden="true">+</span>
+            New inspection
+          </button>
+
+          <div class="sidebar-section">
+            <p class="sidebar-label">Quick inspections</p>
+            <button class="prompt-chip" type="button" data-prompt="List all namespaces">
+              <span class="chip-icon">N</span>
+              List namespaces
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="List all pods across all namespaces">
+              <span class="chip-icon">P</span>
+              List pods
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="List all deployments in the my-project namespace">
+              <span class="chip-icon">D</span>
+              List deployments
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="List all routes in the my-project namespace">
+              <span class="chip-icon">R</span>
+              List routes
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="Show the last 100 lines of logs for pod <pod-name> in the my-project namespace">
+              <span class="chip-icon">L</span>
+              Show pod logs
+            </button>
+          </div>
+
+          <div class="read-only-note">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 22a10 10 0 1 1 10-10 10.011 10.011 0 0 1-10 10Zm0-18a8 8 0 1 0 8 8 8.009 8.009 0 0 0-8-8Zm1 12h-2v-2h2v2Zm0-4h-2V7h2v5Z" />
+            </svg>
+            <p><strong>Read-only mode</strong><span>Mutations and arbitrary commands are disabled.</span></p>
+          </div>
+        </aside>
+
+        <section class="chat-panel" aria-label="DevOps chat">
+          <div id="chatHistory" class="chat-history">
+            <article class="message assistant-message">
+              <div class="avatar assistant-avatar" aria-hidden="true">AI</div>
+              <div class="message-body">
+                <div class="message-meta">DevOps Agent</div>
+                <div class="message-content">
+                  <p>Hello. I can inspect pods, deployments, services, routes, events, and namespaces.</p>
+                  <p>Tell me what you want to check and include a namespace when needed.</p>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <form id="promptForm" class="composer">
+            <label class="sr-only" for="promptInput">Ask the DevOps agent</label>
+            <textarea
+              id="promptInput"
+              rows="1"
+              maxlength="4000"
+              placeholder="Ask about pods, deployments, services..."
+              required
+            ></textarea>
+            <button id="sendButton" class="send-button" type="submit" aria-label="Send prompt">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m3.4 20.4 17.8-8.1c.5-.2.5-.9 0-1.1L3.4 3.1c-.5-.2-1 .2-.9.7l1.4 6.1 9.2 2.1-9.2 2.1-1.4 6.1c-.1.5.4.9.9.7Z" />
+              </svg>
+            </button>
+          </form>
+          <p class="composer-hint">OpenShift queries only. The agent cannot modify cluster resources.</p>
+        </section>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
