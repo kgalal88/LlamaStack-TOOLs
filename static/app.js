@@ -5,6 +5,7 @@ const sendButton = document.getElementById("sendButton");
 const modelSelect = document.getElementById("modelSelect");
 const clusterStatus = document.getElementById("clusterStatus");
 const clearChat = document.getElementById("clearChat");
+let conversationHistory = [];
 
 const welcomeHtml = `
   <article class="message assistant-message">
@@ -148,10 +149,22 @@ function replaceLoadingMessage(text, commands = []) {
     article.querySelector(".message-body").appendChild(details);
   });
 
+  const askButton = document.createElement("button");
+  askButton.type = "button";
+  askButton.className = "ask-followup-button";
+  askButton.textContent = "Ask about this response";
+  askButton.addEventListener("click", () => {
+    if (!sendButton.disabled) {
+      sendPrompt("Can you explain this response in more detail?", text, text);
+    }
+  });
+  article.querySelector(".message-body").appendChild(askButton);
+
   chatHistory.scrollTop = chatHistory.scrollHeight;
 }
 
-async function sendPrompt(prompt) {
+async function sendPrompt(prompt, contextResponse = null) {
+  if (sendButton.disabled) return;
   appendUserMessage(prompt);
   sendButton.disabled = true;
   promptInput.disabled = true;
@@ -164,6 +177,8 @@ async function sendPrompt(prompt) {
       body: JSON.stringify({
         prompt,
         model: modelSelect.value,
+        history: conversationHistory.slice(-12),
+        context_response: contextResponse,
       }),
     });
 
@@ -171,7 +186,13 @@ async function sendPrompt(prompt) {
     if (!response.ok) {
       throw new Error(data.detail || "The DevOps request failed");
     }
-    replaceLoadingMessage(data.response || "No response returned.", data.commands || []);
+    const answer = data.response || "No response returned.";
+    replaceLoadingMessage(answer, data.commands || []);
+    conversationHistory.push(
+      { role: "user", content: prompt },
+      { role: "assistant", content: answer },
+    );
+    conversationHistory = conversationHistory.slice(-12);
   } catch (error) {
     replaceLoadingMessage(`Error: ${error.message}`);
   } finally {
@@ -204,6 +225,7 @@ promptInput.addEventListener("input", () => {
 
 clearChat.addEventListener("click", () => {
   chatHistory.innerHTML = welcomeHtml;
+  conversationHistory = [];
   promptInput.value = "";
   promptInput.focus();
 });

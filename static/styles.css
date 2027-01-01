@@ -380,6 +380,23 @@ select {
   background: #f8fafc;
 }
 
+.ask-followup-button {
+  margin-top: 8px;
+  padding: 6px 9px;
+  color: #475569;
+  font-size: 11px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.ask-followup-button:hover {
+  color: var(--ink);
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
 .command-details {
   margin-top: 9px;
   color: #475569;

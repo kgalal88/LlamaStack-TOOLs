@@ -56,6 +56,12 @@ rules:
 - apiGroups: ["route.openshift.io"]
   resources: ["routes"]
   verbs: ["get", "list"]
+- apiGroups: ["authentication.k8s.io"]
+  resources: ["tokenreviews"]
+  verbs: ["create"]
+- apiGroups: ["authorization.k8s.io"]
+  resources: ["subjectaccessreviews"]
+  verbs: ["create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -131,6 +137,7 @@ spec:
         - --provider=openshift
         - --openshift-service-account=llama-proxy-app
         - --openshift-sar={"resource":"clusterrolebindings","group":"rbac.authorization.k8s.io","verb":"create"}
+        - --openshift-delegate-urls={"/":{"resource":"clusterrolebindings","group":"rbac.authorization.k8s.io","verb":"create"}}
         - --upstream=http://127.0.0.1:8001
         - --upstream-timeout=10m
         - --tls-cert=/etc/tls/private/tls.crt

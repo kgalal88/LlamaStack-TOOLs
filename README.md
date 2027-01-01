@@ -30,7 +30,9 @@ Unmanaged pods are not recreated after deletion. The API does not expose arbitra
 
 Interactive API documentation is available at `http://localhost:8001/docs`.
 
-The browser front end is available at `http://localhost:8001/`.
+The browser front end is available at `http://localhost:8001/`. Agent replies include
+an **Ask about this response** action that sends the recent chat context and selected
+response with the follow-up prompt.
 
 | Method | Path | Description |
 |---|---|---|
@@ -193,6 +195,23 @@ proxy protects the browser UI and all API paths. A NetworkPolicy allows ingress 
 `openshift-ingress` namespace to the proxy port, preventing direct access to the app container.
 If your cluster uses a different ingress-controller namespace, update the NetworkPolicy selector.
 
+API clients can authenticate with an OpenShift bearer token. The token must belong to a user
+who passes the same cluster-admin-equivalent authorization check:
+
+```bash
+API_HOST=$(oc -n my-project get route llama-proxy-route -o jsonpath='{.spec.host}')
+TOKEN=$(oc whoami -t)
+curl -X POST "https://${API_HOST}/devops" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3-4b","prompt":"List pods in my-project"}'
+unset TOKEN
+```
+
+The bearer token authenticates and authorizes the API caller at the OAuth proxy; it is not
+forwarded to the application. OpenShift commands continue to run with the app's service-account
+permissions, so treat the token-protected API as access to that service account's capabilities.
+
 ## Security and logging
 
 The DevOps agent allows only:
@@ -204,9 +223,10 @@ The DevOps agent allows only:
 
 The `ClusterRole` in `k8s/llama-proxy-app.yaml` grants pod deletion and workload patch permissions cluster-wide, in addition to its existing read permissions. Review this scope before applying the manifest. Restart actions should only be issued when explicitly requested.
 
-The OAuth proxy uses a service-account OAuth client and requires cluster-admin-equivalent access
-to enter the app because the backend can perform cluster-wide restarts. Store the generated cookie
-secret securely and do not replace it during routine redeployments. The Route uses re-encrypt TLS
-with an OpenShift service-serving certificate.
+The OAuth proxy service account also needs `create` on TokenReviews and SubjectAccessReviews
+to validate delegated bearer tokens and apply the configured access check. The proxy only admits
+users with cluster-admin-equivalent permission because the backend can perform cluster-wide
+restarts. Store the generated cookie secret securely and do not replace it during routine
+redeployments. The Route uses re-encrypt TLS with an OpenShift service-serving certificate.
 
 The `/devops` endpoint logs full request and response payloads at `INFO` level. Because prompts and cluster output can contain sensitive information, restrict access to application logs and use appropriate OpenShift log retention and access controls.

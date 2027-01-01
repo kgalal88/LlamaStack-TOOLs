@@ -3,7 +3,7 @@ import logging
 import os
 import re
 import subprocess
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -148,9 +148,16 @@ def remove_think_blocks(text: str) -> str:
     return re.sub(r"<think>.*?</think>\s*", "", text, flags=re.DOTALL | re.IGNORECASE).strip()
 
 
+class TOOLMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=8000)
+
+
 class TOOLRequest(BaseModel):
     prompt: str = Field(..., min_length=1, description="Text prompt to send to the model")
     model: str = Field(default="qwen3-4b", description="Model ID to invoke")
+    history: List[TOOLMessage] = Field(default_factory=list, max_length=12)
+    context_response: Optional[str] = Field(default=None, max_length=8000)
 
 
 class TOOLResponse(BaseModel):
@@ -181,7 +188,26 @@ async def list_models() -> dict:
 
 @app.post("/devops", response_model=TOOLResponse)
 async def devops_agent(payload: TOOLRequest) -> TOOLResponse:
-    logger.info("DevOps request payload: %s", json.dumps(payload.dict()))
+    logger.info(
+        "DevOps request payload: %s",
+        json.dumps({
+            "prompt": payload.prompt,
+            "model": payload.model,
+            "history_messages": len(payload.history),
+            "has_context_response": payload.context_response is not None,
+        }),
+    )
+
+    conversation_input = [
+        {"role": message.role, "content": message.content}
+        for message in payload.history
+    ]
+    if payload.context_response:
+        conversation_input.append({
+            "role": "assistant",
+            "content": f"Response being discussed:\n{payload.context_response}",
+        })
+    conversation_input.append({"role": "user", "content": payload.prompt})
 
     tools = [{
         "type": "function",
@@ -238,7 +264,7 @@ async def devops_agent(payload: TOOLRequest) -> TOOLResponse:
     try:
         initial_response = client.responses.create(
             model=payload.model,
-            input=payload.prompt,
+            input=conversation_input,
             tools=tools,
             max_output_tokens=DEVOPS_MAX_OUTPUT_TOKENS,
         )
@@ -270,13 +296,13 @@ async def devops_agent(payload: TOOLRequest) -> TOOLResponse:
             })
 
         if function_outputs:
-            conversation_input = [{"role": "user", "content": payload.prompt}]
-            conversation_input.extend(function_call_items)
-            conversation_input.extend(function_outputs)
+            tool_call_input = list(conversation_input)
+            tool_call_input.extend(function_call_items)
+            tool_call_input.extend(function_outputs)
 
             final_response = client.responses.create(
                 model=payload.model,
-                input=conversation_input,
+                input=tool_call_input,
                 tools=tools,
                 max_output_tokens=DEVOPS_MAX_OUTPUT_TOKENS,
             )
