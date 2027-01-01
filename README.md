@@ -64,7 +64,7 @@ curl -X POST "http://localhost:8001/devops" \
 |---|---|---|
 | `LLAMA_STACK_BASE_URL` | `http://localhost:8321/v1` | OpenAI-compatible Llama Stack API base URL |
 | `LLAMA_STACK_API_KEY` | `fake` | API key passed to the OpenAI client |
-| `LLAMA_STACK_TIMEOUT_SECONDS` | `60` | HTTP and `oc` command timeout |
+| `LLAMA_STACK_TIMEOUT_SECONDS` | `300` | HTTP and `oc` command timeout |
 | `PORT` | `8001` | Uvicorn listening port |
 | `UVICORN_RELOAD` | `false` | Enables Uvicorn reload mode |
 | `KUBECONFIG` | _none_ | Path to a kubeconfig when running outside an OpenShift pod |

@@ -17,7 +17,7 @@ import uvicorn
 TOOL_SERVER_URL = os.getenv("TOOL_SERVER_URL", "http://localhost:8081/sse")
 BASE_URL = os.getenv("LLAMA_STACK_BASE_URL", "http://localhost:8321/v1")
 API_KEY = os.getenv("LLAMA_STACK_API_KEY", "fake")
-TIMEOUT_SECONDS = float(os.getenv("LLAMA_STACK_TIMEOUT_SECONDS", "60"))
+TIMEOUT_SECONDS = float(os.getenv("LLAMA_STACK_TIMEOUT_SECONDS", "300"))
 PORT = int(os.getenv("PORT", "8001"))
 RELOAD = os.getenv("UVICORN_RELOAD", "false").lower() in {"1", "true", "yes", "on"}
 

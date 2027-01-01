@@ -110,7 +110,7 @@ spec:
         - name: LLAMA_STACK_API_KEY
           value: "fake"
         - name: LLAMA_STACK_TIMEOUT_SECONDS
-          value: "60"
+          value: "300"
         - name: PORT
           value: "8001"
         - name: UVICORN_RELOAD

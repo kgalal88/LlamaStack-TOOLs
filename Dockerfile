@@ -12,7 +12,7 @@ COPY --from=openshift-cli /usr/bin/oc /usr/local/bin/oc
 
 ENV LLAMA_STACK_BASE_URL=http://localhost:8321/v1 \
     LLAMA_STACK_API_KEY=fake \
-    LLAMA_STACK_TIMEOUT_SECONDS=60 \
+    LLAMA_STACK_TIMEOUT_SECONDS=300 \
     PORT=8001 \
     UVICORN_RELOAD=false
 
