@@ -96,7 +96,7 @@ spec:
       containers:
       - name: llama-proxy-app
         # Update this image path if pushing to internal registry or Docker Hub
-        image: image-registry.openshift-image-registry.svc:5000/my-project/llama-rag-mcp:latest
+        image: image-registry.openshift-image-registry.svc:5000/my-project/llama-tools:latest
         imagePullPolicy: Always
         ports:
         - containerPort: 8001

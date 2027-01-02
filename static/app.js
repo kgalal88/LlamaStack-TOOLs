@@ -22,6 +22,26 @@ const welcomeHtml = `
   </article>
 `;
 
+function addTimestamp(meta, timestamp = new Date()) {
+  const time = document.createElement("time");
+  time.className = "message-timestamp";
+  time.dateTime = timestamp.toISOString();
+  time.title = timestamp.toLocaleString();
+  time.textContent = timestamp.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  meta.appendChild(time);
+}
+
+function timestampWelcomeMessage() {
+  const meta = chatHistory.querySelector(".message-meta");
+  if (meta && !meta.querySelector(".message-timestamp")) {
+    addTimestamp(meta);
+  }
+}
+
 function setStatus(state, text) {
   clusterStatus.className = `status-pill ${state}`;
   clusterStatus.innerHTML = `<span class="status-dot"></span>${text}`;
@@ -78,6 +98,7 @@ function appendUserMessage(text) {
   const meta = document.createElement("div");
   meta.className = "message-meta";
   meta.textContent = "You";
+  addTimestamp(meta);
 
   const content = document.createElement("div");
   content.className = "message-content";
@@ -122,6 +143,9 @@ function replaceLoadingMessage(text, commands = []) {
   const article = document.getElementById("loadingMessage");
   if (!article) return;
   article.removeAttribute("id");
+
+  const meta = article.querySelector(".message-meta");
+  addTimestamp(meta);
 
   const content = article.querySelector(".message-content");
   content.textContent = text;
@@ -250,6 +274,7 @@ promptInput.addEventListener("input", () => {
 
 clearChat.addEventListener("click", () => {
   chatHistory.innerHTML = welcomeHtml;
+  timestampWelcomeMessage();
   conversationHistory = [];
   chatModeSelect.value = "devops";
   updateComposerHint();
@@ -267,6 +292,7 @@ document.querySelectorAll(".prompt-chip").forEach((chip) => {
   });
 });
 
+timestampWelcomeMessage();
 updateComposerHint();
 checkHealth();
 loadModels();
