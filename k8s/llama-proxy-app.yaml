@@ -103,8 +103,6 @@ spec:
           name: http
         env:
         # Route internal cluster requests to the ogx-starter service on port 8321
-        - name: MCP_SERVER_URL
-          value: "http://mcp-server-service:8081/sse"
         - name: LLAMA_STACK_BASE_URL
           value: "http://ogx-service:8321/v1"
         - name: LLAMA_STACK_API_KEY

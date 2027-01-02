@@ -42,8 +42,20 @@ DEVOPS_RESOURCES = {
 }
 DEVOPS_RESTART_RESOURCES = {"pods", "deployments", "statefulsets", "daemonsets"}
 DEVOPS_CLUSTER_SCOPED_RESOURCES = {"namespaces"}
+SUPPORTED_MODEL_SUFFIXES = {"qwen3-4b", "qwen/qwen3-4b"}
 MAX_DEVOPS_OUTPUT_CHARS = 6000
 DEVOPS_MAX_OUTPUT_TOKENS = 1536
+
+
+def is_supported_model(model: str) -> bool:
+    model_parts = model.lower().split("/")
+    suffix = "/".join(model_parts[-2:])
+    return model_parts[-1] == "qwen3-4b" or suffix in SUPPORTED_MODEL_SUFFIXES
+
+
+def require_supported_model(model: str) -> None:
+    if not is_supported_model(model):
+        raise HTTPException(status_code=400, detail="Only the qwen3-4b model is supported")
 
 
 class TOOLCommandResult(BaseModel):
@@ -166,6 +178,20 @@ class TOOLResponse(BaseModel):
     commands: List[TOOLCommandResult] = Field(default_factory=list)
 
 
+def build_conversation_input(payload: TOOLRequest) -> List[dict]:
+    conversation_input = [
+        {"role": message.role, "content": message.content}
+        for message in payload.history
+    ]
+    if payload.context_response:
+        conversation_input.append({
+            "role": "assistant",
+            "content": f"Response being discussed:\n{payload.context_response}",
+        })
+    conversation_input.append({"role": "user", "content": payload.prompt})
+    return conversation_input
+
+
 # --- Endpoints ---
 @app.get("/", include_in_schema=False)
 async def frontend() -> FileResponse:
@@ -181,13 +207,44 @@ async def health() -> dict:
 async def list_models() -> dict:
     try:
         models = client.models.list()
-        return {"models": [model.id for model in models.data]}
+        return {"models": [model.id for model in models.data if is_supported_model(model.id)]}
     except Exception as exc:  # pragma: no cover - depends on upstream service
         raise HTTPException(status_code=502, detail=f"Unable to fetch models: {exc}") from exc
 
 
+@app.post("/chat", response_model=TOOLResponse)
+async def chat_without_tools(payload: TOOLRequest) -> TOOLResponse:
+    require_supported_model(payload.model)
+    logger.info(
+        "Chat request payload: %s",
+        json.dumps({
+            "prompt": payload.prompt,
+            "model": payload.model,
+            "history_messages": len(payload.history),
+            "has_context_response": payload.context_response is not None,
+        }),
+    )
+    try:
+        response = client.responses.create(
+            model=payload.model,
+            input=build_conversation_input(payload),
+            max_output_tokens=DEVOPS_MAX_OUTPUT_TOKENS,
+        )
+        api_response = TOOLResponse(
+            model=payload.model,
+            response=remove_think_blocks(response.output_text),
+        )
+        logger.info("Chat response payload: %s", json.dumps(api_response.dict()))
+        return api_response
+    except Exception as exc:  # pragma: no cover - depends on upstream service
+        error_detail = f"Chat request failed: {exc}"
+        logger.error("Chat response payload: %s", json.dumps({"detail": error_detail}))
+        raise HTTPException(status_code=502, detail=error_detail) from exc
+
+
 @app.post("/devops", response_model=TOOLResponse)
 async def devops_agent(payload: TOOLRequest) -> TOOLResponse:
+    require_supported_model(payload.model)
     logger.info(
         "DevOps request payload: %s",
         json.dumps({
@@ -198,16 +255,7 @@ async def devops_agent(payload: TOOLRequest) -> TOOLResponse:
         }),
     )
 
-    conversation_input = [
-        {"role": message.role, "content": message.content}
-        for message in payload.history
-    ]
-    if payload.context_response:
-        conversation_input.append({
-            "role": "assistant",
-            "content": f"Response being discussed:\n{payload.context_response}",
-        })
-    conversation_input.append({"role": "user", "content": payload.prompt})
+    conversation_input = build_conversation_input(payload)
 
     tools = [{
         "type": "function",

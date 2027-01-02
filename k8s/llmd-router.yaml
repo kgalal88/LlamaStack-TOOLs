@@ -173,15 +173,6 @@ data:
       callbacks: ["custom_masker.proxy_handler_instance"]
 
     model_list:
-      # --- Model 1: Qwen3 1.7B ---
-      - model_name: qwen3-1.7b
-        litellm_params:
-          model: ollama/qwen3:1.7b
-          api_base: "http://vllm-qwen3-1-7b-predictor.kserve.svc.cluster.local"
-          api_key: "NULL"
-          request_timeout: 300
-
-      # --- Model 2: Qwen3 4B ---
       - model_name: qwen3-4b
         litellm_params:
           model: huggingface/Qwen/Qwen3-4B

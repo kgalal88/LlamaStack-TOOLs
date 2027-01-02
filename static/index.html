@@ -111,7 +111,14 @@
           </div>
 
           <form id="promptForm" class="composer">
-            <label class="sr-only" for="promptInput">Ask the DevOps agent</label>
+            <div class="composer-mode">
+              <label for="chatModeSelect">Mode</label>
+              <select id="chatModeSelect" aria-label="Conversation mode">
+                <option value="devops">DevOps agent (tools enabled)</option>
+                <option value="chat">Chat only (no tools)</option>
+              </select>
+            </div>
+            <label class="sr-only" for="promptInput">Ask the agent</label>
             <textarea
               id="promptInput"
               rows="1"
@@ -125,7 +132,7 @@
               </svg>
             </button>
           </form>
-          <p class="composer-hint">Only requested pod or workload restarts can modify cluster resources.</p>
+          <p id="composerHint" class="composer-hint">DevOps mode can inspect resources and perform explicitly requested restarts.</p>
         </section>
       </section>
     </main>

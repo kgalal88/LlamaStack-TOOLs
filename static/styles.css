@@ -432,6 +432,7 @@ select {
   min-height: 56px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 42px;
+  grid-template-rows: auto auto;
   align-items: end;
   gap: 8px;
   justify-self: center;
@@ -440,6 +441,25 @@ select {
   border-radius: 9px;
   background: #fff;
   box-shadow: 0 5px 18px rgba(15, 23, 42, 0.08);
+}
+
+.composer-mode {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 3px 4px;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.composer-mode select {
+  padding: 4px 7px;
+  color: #334155;
+  font-size: 11px;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  background: #f8fafc;
 }
 
 .composer:focus-within {

@@ -3,6 +3,8 @@ const promptForm = document.getElementById("promptForm");
 const promptInput = document.getElementById("promptInput");
 const sendButton = document.getElementById("sendButton");
 const modelSelect = document.getElementById("modelSelect");
+const chatModeSelect = document.getElementById("chatModeSelect");
+const composerHint = document.getElementById("composerHint");
 const clusterStatus = document.getElementById("clusterStatus");
 const clearChat = document.getElementById("clearChat");
 let conversationHistory = [];
@@ -40,19 +42,22 @@ async function loadModels() {
     const response = await fetch("/models");
     if (!response.ok) throw new Error("Model list unavailable");
     const data = await response.json();
-    if (!Array.isArray(data.models) || data.models.length === 0) return;
+    if (!Array.isArray(data.models)) return;
+    const supportedModels = data.models.filter((model) =>
+      /(?:^|\/)qwen3-4b$/i.test(model) || /(?:^|\/)qwen\/qwen3-4b$/i.test(model),
+    );
+    if (supportedModels.length === 0) return;
 
     modelSelect.replaceChildren();
-    data.models.forEach((model) => {
+    supportedModels.forEach((model) => {
       const option = document.createElement("option");
       option.value = model;
-      option.textContent = model.replace(/^.*\//, "");
+      option.textContent = "Qwen3-4B";
       modelSelect.appendChild(option);
     });
-    const preferredModel = data.models.find(
-      (model) => model.toLowerCase() === "qwen3-4b" || model.toLowerCase().endsWith("/qwen3-4b"),
-    );
-    modelSelect.value = preferredModel || data.models[0];
+    modelSelect.value = supportedModels.find(
+      (model) => model.toLowerCase() === "qwen3-4b",
+    ) || supportedModels[0];
   } catch {
     // Keep the default model when model discovery is unavailable.
   }
@@ -155,7 +160,9 @@ function replaceLoadingMessage(text, commands = []) {
   askButton.textContent = "Ask about this response";
   askButton.addEventListener("click", () => {
     if (!sendButton.disabled) {
-      sendPrompt("Can you explain this response in more detail?", text, text);
+      chatModeSelect.value = "chat";
+      updateComposerHint();
+      sendPrompt("Can you explain this response in more detail?", text);
     }
   });
   article.querySelector(".message-body").appendChild(askButton);
@@ -163,15 +170,26 @@ function replaceLoadingMessage(text, commands = []) {
   chatHistory.scrollTop = chatHistory.scrollHeight;
 }
 
+function updateComposerHint() {
+  const chatOnly = chatModeSelect.value === "chat";
+  composerHint.textContent = chatOnly
+    ? "Chat-only mode uses conversation history and never runs cluster tools."
+    : "DevOps mode can inspect resources and perform explicitly requested restarts.";
+  promptInput.placeholder = chatOnly
+    ? "Ask about this conversation..."
+    : "Ask about pods, deployments, services...";
+}
+
 async function sendPrompt(prompt, contextResponse = null) {
   if (sendButton.disabled) return;
+  const chatOnly = chatModeSelect.value === "chat";
   appendUserMessage(prompt);
   sendButton.disabled = true;
   promptInput.disabled = true;
   appendAssistantLoading();
 
   try {
-    const response = await fetch("/devops", {
+    const response = await fetch(chatOnly ? "/chat" : "/devops", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -184,13 +202,20 @@ async function sendPrompt(prompt, contextResponse = null) {
 
     const data = await response.json();
     if (!response.ok) {
-      throw new Error(data.detail || "The DevOps request failed");
+      throw new Error(data.detail || (chatOnly ? "The chat request failed" : "The DevOps request failed"));
     }
     const answer = data.response || "No response returned.";
-    replaceLoadingMessage(answer, data.commands || []);
+    const commands = data.commands || [];
+    replaceLoadingMessage(answer, commands);
+    const commandContext = commands
+      .map(({ command, response: output }) => `Executed: ${command}\nOutput:\n${output}`)
+      .join("\n\n");
     conversationHistory.push(
       { role: "user", content: prompt },
-      { role: "assistant", content: answer },
+      {
+        role: "assistant",
+        content: [answer, commandContext].filter(Boolean).join("\n\n").slice(0, 8000),
+      },
     );
     conversationHistory = conversationHistory.slice(-12);
   } catch (error) {
@@ -226,9 +251,13 @@ promptInput.addEventListener("input", () => {
 clearChat.addEventListener("click", () => {
   chatHistory.innerHTML = welcomeHtml;
   conversationHistory = [];
+  chatModeSelect.value = "devops";
+  updateComposerHint();
   promptInput.value = "";
   promptInput.focus();
 });
+
+chatModeSelect.addEventListener("change", updateComposerHint);
 
 document.querySelectorAll(".prompt-chip").forEach((chip) => {
   chip.addEventListener("click", () => {
@@ -238,5 +267,6 @@ document.querySelectorAll(".prompt-chip").forEach((chip) => {
   });
 });
 
+updateComposerHint();
 checkHealth();
 loadModels();

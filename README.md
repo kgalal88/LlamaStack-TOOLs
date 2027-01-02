@@ -30,15 +30,19 @@ Unmanaged pods are not recreated after deletion. The API does not expose arbitra
 
 Interactive API documentation is available at `http://localhost:8001/docs`.
 
-The browser front end is available at `http://localhost:8001/`. Agent replies include
-an **Ask about this response** action that sends the recent chat context and selected
-response with the follow-up prompt.
+The browser front end is available at `http://localhost:8001/`. Choose **DevOps agent**
+to use the OpenShift tools or **Chat only** to discuss the conversation without tool calls.
+Each agent reply also has an **Ask about this response** action that follows up in Chat only
+mode with recent chat history and the selected response.
 
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/health` | Reports service status and configured Llama Stack base URL |
-| `GET` | `/models` | Lists model IDs available from Llama Stack |
+| `GET` | `/models` | Lists available Qwen3-4B model IDs only |
+| `POST` | `/chat` | Generates a response from the prompt and optional chat history without tools |
 | `POST` | `/devops` | Sends a prompt to the model and executes supported OpenShift operations; returns the agent response and each executed `oc` command with its output |
+
+Qwen3-4B is the only model exposed by the UI and supported by the chat endpoints. Other model IDs sent to `/chat` or `/devops` are rejected.
 
 ### Request example
 
